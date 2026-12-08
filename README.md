@@ -28,7 +28,8 @@ the ranges from the Myra API.
 Every run:
 
 1. `ListIPRanges` (all pages); keep only ranges that are *enabled* and valid
-   right now; normalize, dedupe, sort (IPv4 first).
+   right now or within the next `allow_lead` (default 24h); normalize, dedupe,
+   sort (IPv4 first).
 2. Render the allow-list (the `extra_allow` entries from the config plus the
    Myra ranges) in the format of the configured server.
 3. Compare with the file on disk. The comparison is canonical - only the
@@ -82,6 +83,7 @@ Fill in `apikey` + `secret` (or `token`) from the Myra app and pick your
 | `reload` | `systemctl reload <server>` | run after a successful test |
 | `extra_allow` | `[]` | CIDRs/IPs always allowed in addition to Myra (localhost, LAN, monitoring) |
 | `min_ranges` | `8` | refuse to deploy fewer Myra ranges than this |
+| `allow_lead` | `24h` | allow a range this long before its `validFrom` (Go duration, `0` = only once valid) |
 | `log_level` | `info` | `debug`, `info` or `warning`, see below |
 
 `test` and `reload` are split on whitespace and run directly (no shell, no
