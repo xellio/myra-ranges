@@ -5,6 +5,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	myrasec "github.com/Myra-Security-GmbH/myrasec-go/v2"
+	"github.com/Myra-Security-GmbH/myrasec-go/v2/pkg/types"
 )
 
 func TestParseCIDR(t *testing.T) {
@@ -206,5 +210,62 @@ func TestRunCmdCapturesOutputBelowDebug(t *testing.T) {
 	err := runCmd("test", "ls /does-not-exist")
 	if err == nil || !strings.Contains(err.Error(), "does-not-exist") {
 		t.Errorf("failed command output missing from error: %v", err)
+	}
+}
+
+func TestRangeUsable(t *testing.T) {
+	now := time.Date(2026, 1, 10, 12, 0, 0, 0, time.UTC)
+	at := func(d time.Duration) *types.DateTime { return &types.DateTime{Time: now.Add(d)} }
+	lead := 24 * time.Hour
+
+	cases := []struct {
+		name string
+		r    myrasec.IPRange
+		lead time.Duration
+		want bool
+	}{
+		{"no window", myrasec.IPRange{Enabled: true}, lead, true},
+		{"disabled", myrasec.IPRange{Enabled: false}, lead, false},
+		{"already valid", myrasec.IPRange{Enabled: true, ValidFrom: at(-time.Hour)}, lead, true},
+		{"valid within lead", myrasec.IPRange{Enabled: true, ValidFrom: at(23 * time.Hour)}, lead, true},
+		{"valid after lead", myrasec.IPRange{Enabled: true, ValidFrom: at(25 * time.Hour)}, lead, false},
+		{"future, lead disabled", myrasec.IPRange{Enabled: true, ValidFrom: at(time.Hour)}, 0, false},
+		{"expired", myrasec.IPRange{Enabled: true, ValidTo: at(-time.Hour)}, lead, false},
+		{"not yet expired", myrasec.IPRange{Enabled: true, ValidTo: at(time.Hour)}, lead, true},
+	}
+	for _, c := range cases {
+		if got := rangeUsable(c.r, now, c.lead); got != c.want {
+			t.Errorf("%s: rangeUsable = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestLoadConfigAllowLead(t *testing.T) {
+	load := func(extra string) (*configuration, error) {
+		path := filepath.Join(t.TempDir(), "config.yml")
+		if err := os.WriteFile(path, []byte("token: x\n"+extra), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return loadConfig(path)
+	}
+
+	for content, want := range map[string]time.Duration{
+		"":                  24 * time.Hour,
+		"allow_lead: 0\n":   0,
+		"allow_lead: 36h\n": 36 * time.Hour,
+	} {
+		cfg, err := load(content)
+		if err != nil {
+			t.Errorf("%q: %v", content, err)
+			continue
+		}
+		if cfg.allowLead != want {
+			t.Errorf("%q: allowLead = %v, want %v", content, cfg.allowLead, want)
+		}
+	}
+	for _, bad := range []string{"allow_lead: -1h\n", "allow_lead: tomorrow\n"} {
+		if _, err := load(bad); err == nil {
+			t.Errorf("%q: expected an error", bad)
+		}
 	}
 }

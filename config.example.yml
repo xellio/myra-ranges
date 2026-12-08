@@ -26,6 +26,10 @@ extra_allow:
 # Safety net: refuse to deploy if Myra returns fewer ranges than this.
 min_ranges: 8
 
+# Allow a range this long before its validFrom, so the origin is ready when
+# Myra starts to route traffic through it. Go duration; 0 = only once valid.
+allow_lead: 24h
+
 # Output verbosity: debug, info (default) or warning. debug also shows the
 # output of the test and reload commands (otherwise only shown when a command
 # fails); warning only prints warnings and errors, handy for cron.
